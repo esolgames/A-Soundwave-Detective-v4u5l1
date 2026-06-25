@@ -1,0 +1,840 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>The Soundwave Detective</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Outfit:wght@400;600;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Outfit', sans-serif;
+            background-color: #020617; /* slate-950 */
+            color: #f8fafc;
+            touch-action: manipulation;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+        }
+
+        .font-terminal {
+            font-family: 'Share Tech Mono', monospace;
+        }
+
+        /* --- UI Panels & Frames --- */
+        .app-container {
+            background: radial-gradient(circle at 50% 0%, #0f172a 0%, #020617 100%);
+            box-shadow: 0 0 50px rgba(0, 0, 0, 0.8);
+            position: relative;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .hud-panel {
+            background-color: rgba(15, 23, 42, 0.8);
+            border: 2px solid #1e293b;
+            box-shadow: inset 0 0 15px rgba(255,255,255,0.02);
+        }
+
+        /* --- Soundwave Visualizer --- */
+        .eq-container {
+            display: flex;
+            align-items: flex-end;
+            justify-content: center;
+            gap: 4px;
+            height: 48px;
+            transition: opacity 0.3s;
+        }
+
+        .eq-bar {
+            width: 4px;
+            background-color: #0ea5e9; /* sky-500 */
+            border-radius: 2px;
+            height: 100%;
+            transform-origin: bottom;
+            transform: scaleY(0.15);
+            will-change: transform;
+        }
+
+        @keyframes eq-play {
+            0%, 100% { transform: scaleY(0.15); }
+            50% { transform: scaleY(1); }
+        }
+
+        .is-playing .eq-bar:nth-child(1) { animation: eq-play 0.4s infinite 0.1s; }
+        .is-playing .eq-bar:nth-child(2) { animation: eq-play 0.6s infinite 0.3s; }
+        .is-playing .eq-bar:nth-child(3) { animation: eq-play 0.5s infinite 0.0s; }
+        .is-playing .eq-bar:nth-child(4) { animation: eq-play 0.7s infinite 0.2s; }
+        .is-playing .eq-bar:nth-child(5) { animation: eq-play 0.4s infinite 0.1s; }
+
+        .is-recording .eq-bar {
+            background-color: #10b981; /* emerald-500 */
+        }
+        .is-recording .eq-bar:nth-child(1) { animation: eq-play 0.5s infinite 0.2s; }
+        .is-recording .eq-bar:nth-child(2) { animation: eq-play 0.4s infinite 0.0s; }
+        .is-recording .eq-bar:nth-child(3) { animation: eq-play 0.6s infinite 0.3s; }
+        .is-recording .eq-bar:nth-child(4) { animation: eq-play 0.5s infinite 0.1s; }
+        .is-recording .eq-bar:nth-child(5) { animation: eq-play 0.7s infinite 0.4s; }
+
+        /* --- Interactive Mini Map --- */
+        .map-container {
+            border: 2px solid #334155;
+            background-color: #0b1329;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .map-line {
+            stroke-dasharray: 6;
+            animation: dashScroll 2s linear infinite;
+        }
+
+        @keyframes dashScroll {
+            to { stroke-dashoffset: -20; }
+        }
+
+        #dispatch-vehicle {
+            transition: all 1.2s cubic-bezier(0.25, 1, 0.5, 1);
+            transform-origin: center;
+        }
+
+        /* --- Buttons --- */
+        .action-btn {
+            transition: transform 0.1s, box-shadow 0.1s;
+        }
+        .action-btn:active:not(:disabled) {
+            transform: scale(0.95);
+            box-shadow: none !important;
+        }
+
+        @keyframes pulse-ring {
+            0% { box-shadow: 0 0 0 0 rgba(14, 165, 233, 0.4); }
+            70% { box-shadow: 0 0 0 15px rgba(14, 165, 233, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(14, 165, 233, 0); }
+        }
+        .btn-pulse-cyan {
+            animation: pulse-ring 2s infinite;
+        }
+
+        @keyframes pulse-ring-green {
+            0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.4); }
+            70% { box-shadow: 0 0 0 15px rgba(16, 185, 129, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+        }
+        .btn-pulse-green {
+            animation: pulse-ring-green 1.5s infinite;
+        }
+
+        /* --- Shaking and Feedback --- */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            20% { transform: translateX(-8px); }
+            40% { transform: translateX(8px); }
+            60% { transform: translateX(-8px); }
+            80% { transform: translateX(8px); }
+        }
+        .shake-error {
+            animation: shake 0.4s ease-in-out;
+            border-color: #ef4444 !important;
+        }
+
+        /* Peer Speaking Animation */
+        .peer-avatar {
+            transition: all 0.2s;
+        }
+        .is-speaking {
+            box-shadow: 0 0 15px rgba(56, 189, 248, 0.6);
+            border-color: #38bdf8 !important;
+        }
+
+        /* Modal transitions */
+        @keyframes modalPop {
+            0% { transform: scale(0.95) translateY(20px); opacity: 0; }
+            100% { transform: scale(1) translateY(0); opacity: 1; }
+        }
+        .anim-pop {
+            animation: modalPop 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+
+    </style>
+</head>
+<body class="p-0 sm:p-4 flex items-center justify-center">
+
+    <!-- Mobile Device Frame -->
+    <div class="app-container w-full h-full sm:h-[90vh] sm:max-w-md sm:rounded-[2.5rem] sm:border-[8px] sm:border-slate-800 flex flex-col overflow-hidden relative">
+        
+        <!-- Header -->
+        <header class="bg-slate-900 px-5 py-4 flex justify-between items-center shrink-0 z-20 border-b border-slate-800">
+            <div class="flex items-center gap-2.5 text-sky-400">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z"></path></svg>
+                <h1 class="font-cyber font-bold tracking-widest text-sm uppercase text-transparent bg-clip-text bg-gradient-to-r from-sky-400 to-indigo-400">Soundwave Det.</h1>
+            </div>
+            <div class="bg-slate-800 border border-slate-700 text-sky-400 text-xs px-3 py-1.5 rounded-full font-mono-disp font-bold" id="progress-tracker">
+                DISPATCH 1/5
+            </div>
+        </header>
+
+        <!-- Main Workspace -->
+        <main class="flex-1 w-full flex flex-col p-4 gap-4 overflow-y-auto relative z-10 pb-24">
+            
+            <!-- Map Panel -->
+            <section class="map-container rounded-2xl h-44 sm:h-48 shrink-0 relative shadow-inner">
+                <svg viewBox="0 0 100 100" class="w-full h-full" id="map-svg">
+                    <!-- Grid Lines -->
+                    <line x1="0" y1="50" x2="100" y2="50" stroke="#1e293b" stroke-width="0.5" />
+                    <line x1="50" y1="0" x2="50" y2="20" stroke="#1e293b" stroke-width="0.5" />
+                    <line x1="50" y1="80" x2="50" y2="100" stroke="#1e293b" stroke-width="0.5" />
+
+                    <!-- Connections Paths -->
+                    <path id="path-hospital" d="M 50 50 Q 30 40 20 25" fill="none" stroke="#334155" stroke-width="1.5" class="map-line" />
+                    <path id="path-library" d="M 50 50 Q 65 35 80 25" fill="none" stroke="#334155" stroke-width="1.5" class="map-line" />
+                    <path id="path-palms" d="M 50 50 Q 60 70 75 80" fill="none" stroke="#334155" stroke-width="1.5" class="map-line" />
+
+                    <!-- Locations Nodes -->
+                    <!-- Dispatch Center -->
+                    <circle cx="50" cy="50" r="4" fill="#64748b" />
+                    
+                    <!-- Stone Valley Hospital (Top Left) -->
+                    <g transform="translate(20, 25)">
+                        <circle cx="0" cy="0" r="7" fill="#0f172a" stroke="#0ea5e9" stroke-width="2" />
+                        <text x="0" y="15" fill="#38bdf8" font-size="6" font-family="Share Tech Mono" text-anchor="middle">HOSPITAL</text>
+                        <text x="0" y="2" fill="#0ea5e9" font-size="7" text-anchor="middle" font-weight="bold">🏥</text>
+                    </g>
+
+                    <!-- Downtown Library (Top Right) -->
+                    <g transform="translate(80, 25)">
+                        <circle cx="0" cy="0" r="7" fill="#0f172a" stroke="#a855f7" stroke-width="2" />
+                        <text x="0" y="15" fill="#c084fc" font-size="6" font-family="Share Tech Mono" text-anchor="middle">LIBRARY</text>
+                        <text x="0" y="2" fill="#a855f7" font-size="7" text-anchor="middle" font-weight="bold">📚</text>
+                    </g>
+
+                    <!-- Quiet Palms Nursing Home (Bottom Right) -->
+                    <g transform="translate(75, 80)">
+                        <circle cx="0" cy="0" r="7" fill="#0f172a" stroke="#10b981" stroke-width="2" />
+                        <text x="0" y="13" fill="#34d399" font-size="6" font-family="Share Tech Mono" text-anchor="middle">NURSING HM</text>
+                        <text x="0" y="2" fill="#10b981" font-size="7" text-anchor="middle" font-weight="bold">🏡</text>
+                    </g>
+
+                    <!-- Active Dispatch Vehicle (Moving element) -->
+                    <g id="dispatch-vehicle" transform="translate(50, 50)">
+                        <!-- Yellow Glow -->
+                        <circle cx="0" cy="0" r="8" fill="rgba(234, 179, 8, 0.3)" class="animate-ping" />
+                        <circle cx="0" cy="0" r="5" fill="#f59e0b" />
+                        <text x="0" y="1.5" fill="#020617" font-size="5" text-anchor="middle" font-weight="bold">🚑</text>
+                    </g>
+                </svg>
+            </section>
+
+            <!-- Intercom Output / Visualizer -->
+            <section class="hud-panel rounded-2xl p-4 flex flex-col items-center gap-3 shrink-0">
+                <div class="w-full flex justify-between items-center border-b border-slate-800 pb-2">
+                    <span class="text-[10px] font-mono-disp text-slate-500 uppercase tracking-widest">Comm Feed</span>
+                    <span id="comm-source" class="text-xs font-mono-disp text-sky-400 font-bold uppercase">Dani Parks</span>
+                </div>
+                
+                <div id="visualizer" class="eq-container w-full items-end justify-center py-2 relative">
+                    <!-- Absolute position avatar to light up with voice speaking -->
+                    <div id="peer-avatar-glow" class="absolute inset-0 bg-sky-500/10 opacity-0 pointer-events-none transition-opacity duration-300 rounded-lg"></div>
+                    <div class="eq-bar"></div><div class="eq-bar"></div><div class="eq-bar"></div><div class="eq-bar"></div><div class="eq-bar"></div>
+                </div>
+
+                <p id="transcript-subtitle" class="text-sm text-slate-400 italic font-medium leading-relaxed text-center min-h-[48px] px-2 opacity-0 transition-opacity duration-300">
+                    "Radio static... Play audio to decrypt."
+                </p>
+            </section>
+
+            <!-- Dynamic Query Box -->
+            <section class="bg-indigo-950/20 border border-indigo-500/20 rounded-2xl p-4 text-center">
+                <p class="text-[10px] font-mono-disp text-indigo-400 uppercase tracking-widest mb-1">Target Verification</p>
+                <h3 id="query-prompt" class="text-base sm:text-lg font-bold text-slate-200 leading-snug">
+                    "Awaiting first radio transmission..."
+                </h3>
+            </section>
+
+        </main>
+
+        <!-- Push to Talk Area (Bottom Footer) -->
+        <footer class="bg-slate-900 border-t border-slate-800 p-5 shrink-0 flex flex-col items-center gap-4 relative z-20 pb-safe">
+            
+            <div class="w-full flex items-center justify-center gap-4 relative min-h-[96px]">
+                
+                <!-- Listen Radio (Trigger TTS) -->
+                <button id="btn-listen" class="action-btn btn-pulse-cyan w-16 h-16 rounded-full bg-slate-800 border-2 border-sky-500 text-sky-400 flex items-center justify-center active:scale-95 transition-transform shrink-0 disabled:opacity-30 absolute left-4">
+                    <svg class="w-7 h-7 ml-1" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd"></path></svg>
+                </button>
+
+                <!-- Push to Talk (Trigger Speech Rec) -->
+                <button id="btn-mic" class="action-btn w-24 h-24 bg-slate-800 hover:bg-slate-700 text-white rounded-full flex items-center justify-center shadow-lg border-2 border-slate-700 transition-all touch-none select-none disabled:opacity-30" disabled>
+                    <svg class="w-10 h-10 text-sky-400" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M7 4a3 3 0 016 0v4a3 3 0 11-6 0V4zm4 10.93A7.001 7.001 0 0017 8a1 1 0 10-2 0A5 5 0 015 8a1 1 0 00-2 0 7.001 7.001 0 006 6.93V17H6a1 1 0 100 2h8a1 1 0 100-2h-3v-2.07z" clip-rule="evenodd"></path></svg>
+                </button>
+                <p id="mic-hint" class="text-[10px] text-slate-500 font-bold uppercase tracking-widest absolute bottom-0">Play Audio First</p>
+
+            </div>
+
+            <!-- Fallback Keyboard Input (Hidden initially) -->
+            <div id="fallback-area" class="w-full hidden flex-col gap-2 relative z-30">
+                <p class="text-[10px] text-rose-400 uppercase tracking-widest text-center font-bold">Mic Override Panel</p>
+                <div class="flex gap-2">
+                    <input type="text" id="fallback-input" class="flex-1 bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-sky-500 shadow-inner" placeholder="Type what they enjoyed..." autocomplete="off">
+                    <button id="btn-submit-text" class="bg-sky-600 hover:bg-sky-500 text-white font-bold px-4 py-3 rounded-xl shadow-md active:scale-95 transition-transform flex items-center justify-center">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path></svg>
+                    </button>
+                </div>
+            </div>
+
+        </footer>
+
+    </div>
+
+    <!-- Decryption Error Feedback Overlay -->
+    <div id="feedback-modal" class="fixed inset-0 bg-slate-950/90 z-50 hidden flex-col items-center justify-center p-6 backdrop-blur-sm">
+        <div class="bg-slate-900 border-2 border-rose-500 rounded-3xl p-6 max-w-sm w-full text-center shadow-[0_0_30px_rgba(239,68,68,0.3)] transform scale-95 transition-transform duration-300" id="feedback-content">
+            <div class="text-5xl mb-4">⚠️</div>
+            <h2 class="font-terminal text-rose-400 text-lg font-bold uppercase tracking-widest mb-4">Decryption Error</h2>
+            
+            <div class="bg-slate-950/50 rounded-xl p-3 mb-3 border border-rose-500/30 text-left">
+                <span class="text-[10px] text-slate-500 uppercase tracking-widest font-bold block mb-1">What We Heard:</span>
+                <p id="feedback-said" class="text-white text-sm italic font-medium leading-snug">"..."</p>
+            </div>
+            
+            <div class="bg-slate-950/50 rounded-xl p-3 mb-4 border border-emerald-500/30 text-left">
+                <span class="text-[10px] text-slate-500 uppercase tracking-widest font-bold block mb-1">Suggested Phrasing:</span>
+                <p id="feedback-expected" class="text-emerald-400 font-bold text-sm leading-snug">"..."</p>
+            </div>
+
+            <div class="flex gap-3">
+                <button id="btn-retry-level" class="flex-1 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold py-3 rounded-xl border border-slate-700 text-sm tracking-wide active:scale-95 transition-transform">
+                    RETRY TICKET
+                </button>
+                <button id="btn-skip-level" class="flex-1 bg-rose-600 hover:bg-rose-500 text-white font-bold py-3 rounded-xl text-sm tracking-wide active:scale-95 transition-transform shadow-[0_4px_0_#9f1239]">
+                    SKIP TICKET
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Complete Overlay -->
+    <div id="end-overlay" class="fixed inset-0 bg-slate-950/95 z-40 hidden flex-col items-center justify-center p-6 backdrop-blur-sm">
+        <div class="text-center max-w-sm w-full">
+            <div class="text-7xl mb-6">📡🗺️</div>
+            <h2 class="font-mono-disp text-2xl font-bold text-sky-400 mb-2 tracking-widest uppercase">Grid Secured</h2>
+            <p class="text-slate-400 mb-8 text-sm font-medium leading-relaxed">
+                Excellent dispatch coordination. You successfully processed all volunteer schedules, resolved locations, and authenticated vocabulary metrics!
+            </p>
+            <button onclick="location.reload()" class="w-full font-mono-disp px-8 py-4 bg-sky-600 hover:bg-sky-500 text-white font-bold text-xl rounded-2xl shadow-[0_0_20px_rgba(14,165,233,0.4)] transition-all active:scale-95 tracking-widest">
+                Start New Shift
+            </button>
+        </div>
+    </div>
+
+    <!-- --- STREAMING_CHUNK: Game Data & System Loops --- -->
+    <script>
+        // Game scenarios drawn from Unit 5 Lesson A (Almaz/Dani)
+        const dispatchScenarios = [
+            {
+                source: "Dani Parks",
+                audioText: "One of my favorite jobs at the hospital was to take the toy cart to the children's rooms.",
+                question: "What did Dani enjoy doing at the hospital?",
+                keywords: ["toy cart", "toy", "cart"],
+                hint: "Take the toy cart.",
+                targetNode: { x: 20, y: 25 }, // Hospital coordinates on SVG
+                icon: "🏥"
+            },
+            {
+                source: "Dani Parks",
+                audioText: "Another job I enjoyed was delivering mail and reading cards to the children.",
+                question: "What was another job Dani enjoyed at the hospital?",
+                keywords: ["delivering mail", "reading cards", "mail", "cards"],
+                hint: "Delivering mail and reading cards.",
+                targetNode: { x: 20, y: 25 },
+                icon: "🏥"
+            },
+            {
+                source: "Almaz",
+                audioText: "Last summer, Almaz volunteered at the public library downtown. She worked with adults learning to read.",
+                question: "Who did Almaz work with at the public library?",
+                keywords: ["adults", "learning to read", "read"],
+                hint: "Adults learning to read.",
+                targetNode: { x: 80, y: 25 },
+                icon: "📚"
+            },
+            {
+                source: "Steve Jones",
+                audioText: "It's very important for volunteers to be patient and compassionate when they are working with the residents.",
+                question: "How should volunteers behave when working with the residents?",
+                keywords: ["patient", "compassionate"],
+                hint: "Patient and compassionate.",
+                targetNode: { x: 75, y: 80 },
+                icon: "🏡"
+            },
+            {
+                source: "Almaz",
+                audioText: "Almaz agrees to attend an orientation. She says she can't wait to start volunteering.",
+                question: "What did Almaz agree to attend before volunteering?",
+                keywords: ["orientation"],
+                hint: "An orientation.",
+                targetNode: { x: 75, y: 80 },
+                icon: "🏡"
+            }
+        ];
+
+        let currentIndex = 0;
+        let isPlayerTurn = false;
+        let isAnimating = false;
+        let attempts = 0;
+
+        // DOM Elements
+        const progressTracker = document.getElementById('progress-tracker');
+        const commSource = document.getElementById('comm-source');
+        const visualizer = document.getElementById('visualizer');
+        const peerAvatarGlow = document.getElementById('peer-avatar-glow');
+        const transcriptSubtitle = document.getElementById('transcript-subtitle');
+        const queryPrompt = document.getElementById('query-prompt');
+        
+        const btnListen = document.getElementById('btn-listen');
+        const btnMic = document.getElementById('btn-mic');
+        const micHint = document.getElementById('mic-hint');
+
+        const fallbackArea = document.getElementById('fallback-area');
+        const fallbackInput = document.getElementById('fallback-input');
+        const btnSubmitText = document.getElementById('btn-submit-text');
+        
+        const dispatchVehicle = document.getElementById('dispatch-vehicle');
+        const endOverlay = document.getElementById('end-overlay');
+
+        // Feedback Modal Elements
+        const feedbackModal = document.getElementById('feedback-modal');
+        const feedbackContent = document.getElementById('feedback-content');
+        const feedbackSaid = document.getElementById('feedback-said');
+        const feedbackExpected = document.getElementById('feedback-expected');
+        const btnRetryLevel = document.getElementById('btn-retry-level');
+        const btnSkipLevel = document.getElementById('btn-skip-level');
+
+        // Audio System Setup (Web Audio API + TTS Speech Synthesis)
+        let audioCtx = null;
+        const synth = window.speechSynthesis;
+        let dispatchVoice = null;
+
+        // Speech Recognition Setup (Web Speech API)
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        let recognition = null;
+        let hasMicAccess = true;
+
+        if (SpeechRecognition) {
+            recognition = new SpeechRecognition();
+            recognition.continuous = false;
+            recognition.interimResults = false;
+            recognition.lang = 'en-US';
+
+            recognition.onstart = () => {
+                btnMic.classList.add('is-recording');
+                visualizer.classList.add('is-recording');
+                
+                transcriptSubtitle.innerText = "Analyzing transmission echo...";
+                transcriptSubtitle.style.opacity = "0.6";
+                transcriptSubtitle.classList.remove('text-red-500');
+            };
+
+            recognition.onresult = (event) => {
+                const transcript = event.results[0][0].transcript;
+                validateTranscript(transcript);
+            };
+
+            recognition.onerror = (event) => {
+                console.warn("Speech recognition error:", event.error);
+                btnMic.classList.remove('is-recording');
+                visualizer.classList.remove('is-recording');
+                
+                if (event.error === 'not-allowed' || event.error === 'no-speech') {
+                    handleMicFailure();
+                } else {
+                    transcriptSubtitle.innerText = "Audio garbled. Try again.";
+                    transcriptSubtitle.classList.add('text-red-500');
+                }
+            };
+
+            recognition.onend = () => {
+                btnMic.classList.remove('is-recording');
+                visualizer.classList.remove('is-recording');
+            };
+        } else {
+            hasMicAccess = false;
+        }
+
+        // --- Sound Effects Synthesizers ---
+        function initAudio() {
+            if (!audioCtx) {
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                audioCtx = new AudioContext();
+            }
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+        }
+
+        function playRadioStatic() {
+            initAudio();
+            const bufferSize = audioCtx.sampleRate * 0.8; // duration of static burst
+            const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+            const data = buffer.getChannelData(0);
+            for (let i = 0; i < bufferSize; i++) {
+                data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (audioCtx.sampleRate * 0.15));
+            }
+            const noise = audioCtx.createBufferSource();
+            noise.buffer = buffer;
+            
+            const filter = audioCtx.createBiquadFilter();
+            filter.type = 'bandpass';
+            filter.frequency.setValueAtTime(1000, audioCtx.currentTime);
+            filter.frequency.exponentialRampToValueAtTime(1500, audioCtx.currentTime + 0.1);
+            
+            const gain = audioCtx.createGain();
+            gain.gain.setValueAtTime(0, audioCtx.currentTime);
+            gain.gain.linearRampToValueAtTime(0.4, audioCtx.currentTime + 0.05);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.7);
+            
+            noise.connect(filter);
+            filter.connect(gain);
+            gain.connect(audioCtx.destination);
+            noise.start(audioCtx.currentTime);
+        }
+
+        function playPopSound() {
+            initAudio();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(600, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(1200, audioCtx.currentTime + 0.05);
+            
+            gain.gain.setValueAtTime(0, audioCtx.currentTime);
+            gain.gain.linearRampToValueAtTime(0.4, audioCtx.currentTime + 0.01);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.1);
+            
+            osc.start(audioCtx.currentTime);
+            osc.stop(audioCtx.currentTime + 0.1);
+        }
+
+        function playDingSound() {
+            initAudio();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(600, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(1200, audioCtx.currentTime + 0.1);
+            
+            gain.gain.setValueAtTime(0, audioCtx.currentTime);
+            gain.gain.linearRampToValueAtTime(0.4, audioCtx.currentTime + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.3);
+            
+            osc.start(audioCtx.currentTime);
+            osc.stop(audioCtx.currentTime + 0.3);
+        }
+
+        function playErrorSound() {
+            initAudio();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(150, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(80, audioCtx.currentTime + 0.25);
+            
+            gain.gain.setValueAtTime(0, audioCtx.currentTime);
+            gain.gain.linearRampToValueAtTime(0.35, audioCtx.currentTime + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.25);
+            
+            osc.start(audioCtx.currentTime);
+            osc.stop(audioCtx.currentTime + 0.25);
+        }
+
+        function playWinSound() {
+            initAudio();
+            const notes = [523.25, 659.25, 783.99, 1046.50]; 
+            notes.forEach((freq, i) => {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.type = 'triangle';
+                osc.frequency.value = freq;
+                
+                const startTime = audioCtx.currentTime + (i * 0.1);
+                gain.gain.setValueAtTime(0, startTime);
+                gain.gain.linearRampToValueAtTime(0.3, startTime + 0.05);
+                gain.gain.exponentialRampToValueAtTime(0.01, startTime + 0.4);
+                
+                osc.start(startTime);
+                osc.stop(startTime + 0.4);
+            });
+        }
+
+        // --- Core Game Loops & Actions ---
+
+        function initGame() {
+            // Setup voices
+            const populateVoices = () => {
+                const voices = synth.getVoices();
+                dispatchVoice = voices.find(v => v.lang.startsWith('en-US') && v.name.includes('Google')) || voices.find(v => v.lang.startsWith('en'));
+            };
+            populateVoices();
+            if (speechSynthesis.onvoiceschanged !== undefined) {
+                speechSynthesis.onvoiceschanged = populateVoices;
+            }
+
+            // UI Events
+            btnListen.addEventListener('click', playIntercomFeed);
+            
+            btnMic.addEventListener('pointerdown', handleMicStart);
+            btnMic.addEventListener('pointerup', handleMicStop);
+            btnMic.addEventListener('pointerleave', handleMicStop);
+            btnMic.addEventListener('contextmenu', e => e.preventDefault());
+
+            btnSubmitText.addEventListener('click', () => {
+                validateTranscript(fallbackInput.value);
+            });
+            fallbackInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') validateTranscript(fallbackInput.value);
+            });
+
+            // Feedback Modal Events
+            btnRetryLevel.addEventListener('click', () => {
+                playPopSound();
+                feedbackContent.classList.replace('scale-100', 'scale-95');
+                setTimeout(() => {
+                    feedbackModal.classList.add('hidden');
+                    feedbackModal.classList.remove('flex');
+                    isAnimating = false;
+                    unlockPlayerTurn();
+                }, 150);
+            });
+
+            btnSkipLevel.addEventListener('click', () => {
+                playPopSound();
+                feedbackContent.classList.replace('scale-100', 'scale-95');
+                setTimeout(() => {
+                    feedbackModal.classList.add('hidden');
+                    feedbackModal.classList.remove('flex');
+                    currentIndex++;
+                    loadLevel(currentIndex);
+                }, 150);
+            });
+        }
+
+        function loadLevel(index) {
+            if (index >= dispatchScenarios.length) {
+                showEndScreen();
+                return;
+            }
+
+            const data = dispatchScenarios[index];
+            isAnimating = false;
+            attempts = 0;
+
+            // Reset Vehicle to Base Center
+            dispatchVehicle.style.transform = `translate(50px, 50px)`;
+
+            // UI Setup
+            progressTracker.innerText = `DISPATCH ${index + 1}/${dispatchScenarios.length}`;
+            commSource.innerText = data.source;
+            queryPrompt.innerText = "Listen to transmission first...";
+
+            // Clear Input
+            fallbackInput.value = '';
+            
+            // Visualizer State
+            visualizer.classList.remove('is-playing', 'is-recording');
+            peerAvatarGlow.classList.remove('is-speaking');
+            transcriptSubtitle.style.opacity = '0';
+            transcriptSubtitle.innerText = "Intercom on standby...";
+
+            // Enable play, disable mic
+            btnListen.disabled = false;
+            btnListen.classList.add('btn-pulse-cyan');
+            btnMic.disabled = true;
+            btnMic.classList.remove('btn-pulse-green');
+            micHint.innerText = "Play Audio First";
+            micHint.classList.replace('text-emerald-400', 'text-slate-500');
+        }
+
+        function playIntercomFeed() {
+            if (synth.speaking || isAnimating) return;
+            initAudio(); // iOS requirement
+            
+            btnListen.disabled = true;
+            btnListen.classList.remove('btn-pulse-cyan');
+            btnMic.disabled = true;
+            btnMic.classList.remove('btn-pulse-green');
+            micHint.innerText = "Playing...";
+
+            playRadioStatic();
+
+            const data = dispatchScenarios[currentIndex];
+
+            // Wait brief moment for static to decay before speech
+            setTimeout(() => {
+                const utterance = new SpeechSynthesisUtterance(data.audioText);
+                if (dispatchVoice) utterance.voice = dispatchVoice;
+                utterance.rate = 0.95; // Slightly slower, more clear
+
+                utterance.onstart = () => {
+                    visualizer.classList.add('is-playing');
+                    peerAvatarGlow.classList.add('is-speaking');
+                    transcriptSubtitle.innerText = "Incoming decrypted stream...";
+                    transcriptSubtitle.style.opacity = "0.5";
+                };
+
+                utterance.onend = () => {
+                    visualizer.classList.remove('is-playing');
+                    peerAvatarGlow.classList.remove('is-speaking');
+                    transcriptSubtitle.innerText = `"${data.audioText}"`;
+                    transcriptSubtitle.style.opacity = "1";
+                    
+                    unlockPlayerTurn();
+                };
+
+                synth.speak(utterance);
+
+            }, 200);
+        }
+
+        function unlockPlayerTurn() {
+            if (isAnimating) return;
+            isPlayerTurn = true;
+            
+            // Let them replay at any time
+            btnListen.disabled = false;
+            btnListen.classList.add('btn-pulse-cyan');
+
+            const data = dispatchScenarios[currentIndex];
+            queryPrompt.innerText = data.question;
+
+            if (hasMicAccess) {
+                btnMic.disabled = false;
+                btnMic.classList.add('btn-pulse-green');
+                micHint.innerText = "Hold & Speak Response";
+                micHint.classList.replace('text-slate-500', 'text-emerald-400');
+            } else {
+                handleMicFailure();
+            }
+        }
+
+        function handleMicFailure() {
+            hasMicAccess = false;
+            btnMic.classList.add('hidden');
+            micHint.classList.add('hidden');
+            fallbackArea.classList.remove('hidden');
+            fallbackArea.classList.add('flex');
+            fallbackInput.focus();
+        }
+
+        function handleMicStart(e) {
+            if (e) e.preventDefault();
+            if (!recognition || !isPlayerTurn || isAnimating) return;
+            initAudio();
+            try { recognition.start(); } catch(err) {}
+        }
+
+        function handleMicStop(e) {
+            if (e) e.preventDefault();
+            if (!recognition) return;
+            try { recognition.stop(); } catch(err) {}
+        }
+
+        // --- Validation & Map Routing ---
+
+        function validateTranscript(transcript) {
+            if (!isPlayerTurn || isAnimating) return;
+            
+            const data = dispatchScenarios[currentIndex];
+            const cleanTranscript = transcript.toLowerCase().trim().replace(/[.,!?]/g, '');
+
+            // Check if user spoken text contains expected key concepts
+            const isCorrect = data.keywords.some(kw => cleanTranscript.includes(kw));
+
+            if (isCorrect) {
+                handleSuccess(transcript, data);
+            } else {
+                handleError(transcript, data);
+            }
+        }
+
+        function handleSuccess(spokenText, data) {
+            isAnimating = true;
+            isPlayerTurn = false;
+            
+            playDingSound();
+
+            transcriptSubtitle.innerText = `Matched: "${spokenText}"`;
+            transcriptSubtitle.classList.replace('text-slate-400', 'text-emerald-400');
+
+            // Move vehicle across map coordinates
+            dispatchVehicle.style.transform = `translate(${data.targetNode.x}px, ${data.targetNode.y}px)`;
+
+            setTimeout(() => {
+                currentIndex++;
+                loadLevel(currentIndex);
+            }, 2500); // Allow time to see transit
+        }
+
+        function handleError(transcript, data) {
+            attempts++;
+            playErrorSound();
+
+            btnMic.parentElement.classList.add('shake-error');
+            setTimeout(() => btnMic.parentElement.classList.remove('shake-error'), 500);
+
+            if (!hasMicAccess) {
+                fallbackInput.classList.add('shake-error');
+                setTimeout(() => fallbackInput.classList.remove('shake-error'), 500);
+            }
+
+            // Set content in Diagnostic Modal
+            feedbackSaid.innerText = `"${transcript || '(No speech/text detected)'}"`;
+            feedbackExpected.innerText = `"${data.hint}"`;
+
+            // Open Modal
+            feedbackModal.classList.remove('hidden');
+            feedbackModal.classList.add('flex');
+            
+            // Retain scale pop
+            setTimeout(() => {
+                feedbackContent.classList.remove('scale-95');
+                feedbackContent.classList.add('scale-100');
+            }, 50);
+        }
+
+        function showEndScreen() {
+            playWinSound();
+            endOverlay.classList.remove('hidden');
+            endOverlay.classList.add('flex');
+        }
+
+        // Boot Setup
+        window.onload = () => {
+            // Need a user gesture to start AudioContext and SpeechSynthesis reliably on mobile
+            const startBtn = document.createElement('button');
+            startBtn.className = "fixed inset-0 w-full h-full bg-slate-950 z-[100] flex flex-col items-center justify-center text-white font-mono-disp text-2xl tracking-widest";
+            startBtn.innerHTML = "<span class='mb-4 text-6xl'>📞</span> CONNECT DISPATCH NET";
+            startBtn.onclick = () => {
+                startBtn.remove();
+                initAudio();
+                // Synthesize empty string to initialize mobile voices
+                let dummy = new SpeechSynthesisUtterance('');
+                synth.speak(dummy);
+                initGame();
+                loadLevel(currentIndex);
+            };
+            document.body.appendChild(startBtn);
+        };
+
+    </script>
+</body>
+</html>
